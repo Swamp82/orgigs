@@ -1,0 +1,46 @@
+# Build the SMK-37 packages on GitHub's Linux machines (the JieLi toolchain is Linux x86-64 only) and publish
+# them as a pre-release, so they can be downloaded without logging in.
+name: Build SMK-37 packages
+
+on:
+  push:
+    branches: [smk-chip-fix]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JieLi toolchain
+        run: sh tools/get_toolchain.sh "$HOME/.jieli"
+
+      - name: JieLi AC79 SDK
+        run: git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+
+      - name: Build
+        run: |
+          sh build.sh --board smk37 --model elite --release 1.5-chipfix
+          sh build.sh --board smk37 --model pro --release 1.5-chipfix
+          sh build.sh --board smk37 --model mke --release 1.5-chipfix
+          ls -l build/*.fwsc
+          sha256sum build/*.fwsc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orgigs-smk37-chipfix
+          path: build/*.fwsc
+
+      - name: Publish a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="chipfix-${{ github.run_number }}"
+          gh release create "$tag" build/*.fwsc --prerelease --target "${{ github.sha }}" \
+            --title "OrGigs 1.5 SMK-37 chip fix (build ${{ github.run_number }})" \
+            --notes "OrGigs 1.5 for the SMK-37 with the update loader accepting newer flash chips (UC25HQ80 and other 1 MiB SPI NOR parts). Unofficial test build."
